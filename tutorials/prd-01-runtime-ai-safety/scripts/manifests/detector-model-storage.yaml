@@ -1,0 +1,133 @@
+# MinIO storage for ML detector models.
+# An init container downloads models from HuggingFace, then MinIO serves them
+# to InferenceService pods via S3 protocol.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio-detector-models
+spec:
+  ports:
+    - name: minio-client-port
+      port: 9000
+      protocol: TCP
+      targetPort: 9000
+  selector:
+    app: minio-detector-models
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-detector-models-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio-detector-models
+  labels:
+    app: minio-detector-models
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minio-detector-models
+  template:
+    metadata:
+      labels:
+        app: minio-detector-models
+      name: minio-detector-models
+    spec:
+      volumes:
+        - name: model-volume
+          persistentVolumeClaim:
+            claimName: minio-detector-models-pvc
+      initContainers:
+        - name: download-models
+          image: quay.io/trustyai_testing/llm-downloader:latest
+          command:
+            - bash
+            - -c
+            - |
+              models=(
+                ibm-granite/granite-guardian-hap-38m
+                protectai/deberta-v3-base-prompt-injection-v2
+              )
+              echo "=== Starting detector model downloads ==="
+              mkdir -p /mnt/models/huggingface
+              for model in "${models[@]}"; do
+                dir_name=$(basename "$model")
+                if [ -f "/mnt/models/huggingface/${dir_name}/config.json" ]; then
+                  echo "Model ${model} already downloaded, skipping."
+                  continue
+                fi
+                echo "Downloading ${model}..."
+                /tmp/venv/bin/huggingface-cli download "$model" \
+                  --local-dir "/mnt/models/huggingface/${dir_name}"
+                echo "Done: ${model}"
+              done
+              echo "=== All detector models downloaded ==="
+              ls -la /mnt/models/huggingface/
+          resources:
+            limits:
+              memory: 2Gi
+              cpu: "500m"
+            requests:
+              memory: 512Mi
+              cpu: "100m"
+          volumeMounts:
+            - mountPath: /mnt/models/
+              name: model-volume
+      containers:
+        - args:
+            - server
+            - /models
+          env:
+            - name: MINIO_ACCESS_KEY
+              value: THEACCESSKEY
+            - name: MINIO_SECRET_KEY
+              value: THESECRETKEY
+          image: quay.io/trustyai/modelmesh-minio-examples:latest
+          name: minio
+          resources:
+            requests:
+              cpu: "50m"
+              memory: 128Mi
+            limits:
+              cpu: "500m"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /models/
+              name: model-volume
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aws-connection-detector-models
+  labels:
+    opendatahub.io/dashboard: "true"
+    opendatahub.io/managed: "true"
+  annotations:
+    opendatahub.io/connection-type: s3
+    openshift.io/display-name: MinIO - Detector Models
+data:
+  # base64 encoded values:
+  # THEACCESSKEY, us-south, huggingface, http://minio-detector-models:9000, THESECRETKEY
+  AWS_ACCESS_KEY_ID: VEhFQUNDRVNTS0VZ
+  AWS_DEFAULT_REGION: dXMtc291dGg=
+  AWS_S3_BUCKET: aHVnZ2luZ2ZhY2U=
+  AWS_S3_ENDPOINT: aHR0cDovL21pbmlvLWRldGVjdG9yLW1vZGVsczo5MDAw
+  AWS_SECRET_ACCESS_KEY: VEhFU0VDUkVUS0VZ
+type: Opaque

@@ -1,0 +1,54 @@
+# ConfigMap referenced by the GuardrailsOrchestrator CR.
+# Defines the LLM backend and the detectors to invoke.
+#
+# Detectors:
+#   regex            — built-in regex sidecar (PII, injection patterns, secrets)
+#   hap              — Granite Guardian HAP 38M (hate/abuse/profanity, ML)
+#   prompt_injection — DeBERTa v3 Prompt Injection (ML)
+#
+# IMPORTANT for RHOAI 3.3 / orchestrator v0.16.0:
+#   - Use "openai" key (not "chat_generation") for vLLM endpoints
+#   - Chunkers require type + service fields
+#   - For headless InferenceService services, use the pod's targetPort (8080)
+#     not the service port (80), because headless services don't NAT
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: orchestrator-config
+data:
+  config.yaml: |
+    openai:
+      service:
+        hostname: __MODEL_HOSTNAME__
+        port: __MODEL_PORT__
+    detectors:
+      regex:
+        type: text_contents
+        service:
+          hostname: "127.0.0.1"
+          port: 8080
+        chunker_id: whole_doc_chunker
+        default_threshold: 0.5
+      hap:
+        type: text_contents
+        service:
+          hostname: hap-detector-predictor
+          port: 8000
+        chunker_id: whole_doc_chunker
+        default_threshold: 0.5
+      prompt_injection:
+        type: text_contents
+        service:
+          hostname: prompt-injection-detector-predictor
+          port: 8000
+        chunker_id: whole_doc_chunker
+        default_threshold: 0.5
+    chunkers:
+      whole_doc_chunker:
+        type: sentence
+        service:
+          hostname: "127.0.0.1"
+          port: 8085
+    passthrough_headers:
+      - Authorization
+      - Content-Type

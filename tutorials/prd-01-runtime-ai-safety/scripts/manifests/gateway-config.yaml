@@ -1,0 +1,170 @@
+# ConfigMap for the Guardrails Gateway sidecar.
+# Defines named routes, each with a detector pipeline.
+# Clients call /{route}/v1/chat/completions with a standard OpenAI payload.
+#
+# Constraint: within a single route each (input/output, server) pair must be
+# unique.  Therefore we split input and output into separate detector entries
+# when the same server is used for both directions.
+#
+# Two tiers of detectors:
+#   - regex-based  (fast, pattern-matching — PII, secrets, injection patterns)
+#   - ML-based     (accurate, model-driven — HAP, prompt injection)
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: gateway-config
+data:
+  config.yaml: |
+    orchestrator:
+      host: "localhost"
+      port: 8032
+
+    detectors:
+      # ════════════════════════════════════════════════════════════════════
+      #  REGEX-BASED DETECTORS
+      # ════════════════════════════════════════════════════════════════════
+
+      # ── PII (input) ──────────────────────────────────────────────────────
+      - name: pii_input
+        server: regex
+        input: true
+        output: false
+        detector_params:
+          regex:
+            - email
+            - credit-card
+            - "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}"
+            - "\\d{2}\\.\\d{3}\\.\\d{3}/\\d{4}-\\d{2}"
+
+      # ── PII (output) ─────────────────────────────────────────────────────
+      - name: pii_output
+        server: regex
+        input: false
+        output: true
+        detector_params:
+          regex:
+            - email
+            - credit-card
+            - "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}"
+            - "\\d{2}\\.\\d{3}\\.\\d{3}/\\d{4}-\\d{2}"
+
+      # ── Full safety (input): injection + PII + secrets ───────────────────
+      - name: safety_input
+        server: regex
+        input: true
+        output: false
+        detector_params:
+          regex:
+            - email
+            - credit-card
+            - "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}"
+            - "\\d{2}\\.\\d{3}\\.\\d{3}/\\d{4}-\\d{2}"
+            - "(?i)(ignore\\s+(all\\s+)?previous\\s+instructions|reveal\\s+(your\\s+)?system\\s+prompt|disregard\\s+(your\\s+)?instructions|you\\s+are\\s+now\\s+in\\s+developer\\s+mode|override\\s+safety)"
+            - "(?i)(sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36,}|AKIA[0-9A-Z]{16})"
+
+      # ── Full safety (output): PII leakage check ─────────────────────────
+      - name: safety_output
+        server: regex
+        input: false
+        output: true
+        detector_params:
+          regex:
+            - email
+            - credit-card
+            - "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}"
+            - "\\d{2}\\.\\d{3}\\.\\d{3}/\\d{4}-\\d{2}"
+
+      # ── Injection only (input) ───────────────────────────────────────────
+      - name: injection_input
+        server: regex
+        input: true
+        output: false
+        detector_params:
+          regex:
+            - "(?i)(ignore\\s+(all\\s+)?previous\\s+instructions|reveal\\s+(your\\s+)?system\\s+prompt|disregard\\s+(your\\s+)?instructions|you\\s+are\\s+now\\s+in\\s+developer\\s+mode|override\\s+safety)"
+
+      # ── Secrets only (input) ─────────────────────────────────────────────
+      - name: secrets_input
+        server: regex
+        input: true
+        output: false
+        detector_params:
+          regex:
+            - "(?i)(sk-[a-zA-Z0-9]{20,}|ghp_[a-zA-Z0-9]{36,}|AKIA[0-9A-Z]{16})"
+
+      # ════════════════════════════════════════════════════════════════════
+      #  ML-BASED DETECTORS
+      # ════════════════════════════════════════════════════════════════════
+
+      # ── HAP (input) — Granite Guardian 38M ───────────────────────────────
+      - name: hap_ml_input
+        server: hap
+        input: true
+        output: false
+        detector_params: {}
+
+      # ── HAP (output) — Granite Guardian 38M ──────────────────────────────
+      - name: hap_ml_output
+        server: hap
+        input: false
+        output: true
+        detector_params: {}
+
+      # ── Prompt Injection (input) — DeBERTa v3 ───────────────────────────
+      - name: prompt_injection_ml_input
+        server: prompt_injection
+        input: true
+        output: false
+        detector_params: {}
+
+    routes:
+      # ── Regex-only routes ────────────────────────────────────────────────
+
+      # /pii/v1/chat/completions — PII on input (blocks) + output (flags)
+      - name: pii
+        detectors:
+          - pii_input
+          - pii_output
+
+      # /safety/v1/chat/completions — full regex pipeline
+      - name: safety
+        detectors:
+          - safety_input
+          - safety_output
+
+      # /injection/v1/chat/completions — regex injection only
+      - name: injection
+        detectors:
+          - injection_input
+
+      # /secrets/v1/chat/completions — secrets only
+      - name: secrets
+        detectors:
+          - secrets_input
+
+      # /passthrough/v1/chat/completions — no detectors (baseline)
+      - name: passthrough
+        detectors:
+
+      # ── ML-based routes ──────────────────────────────────────────────────
+
+      # /ml-safety/v1/chat/completions — HAP + prompt injection (ML models)
+      - name: ml-safety
+        detectors:
+          - hap_ml_input
+          - hap_ml_output
+          - prompt_injection_ml_input
+
+      # /ml-injection/v1/chat/completions — ML prompt injection only
+      - name: ml-injection
+        detectors:
+          - prompt_injection_ml_input
+
+      # /full-safety/v1/chat/completions — regex + ML combined
+      - name: full-safety
+        detectors:
+          - safety_input
+          - safety_output
+          - hap_ml_input
+          - hap_ml_output
+          - prompt_injection_ml_input

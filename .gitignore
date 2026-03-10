@@ -1,0 +1,23 @@
+# IDE / Editor
+.cursor/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+.venv/
+venv/
+*.egg-info/
+
+# Environment (contains cluster-specific secrets)
+.env
+
+# OS
+.DS_Store
+Thumbs.db

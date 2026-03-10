@@ -1,0 +1,33 @@
+# NVIDIA GPU Time-Slicing ConfigMap
+#
+# Allows multiple pods to share a single physical GPU by advertising
+# virtual GPU replicas. Each replica gets time-sliced access to the
+# full GPU memory and compute.
+#
+# With replicas: 4, a node with 1 physical GPU advertises 4 allocatable
+# nvidia.com/gpu units. All pods sharing the GPU see the full VRAM
+# (23GB on L4) — it's the user's responsibility to ensure total usage
+# fits in memory.
+#
+# NVIDIA L4 (23GB) budget example:
+#   - Llama 3.2 3B Instruct (float16): ~6GB
+#   - Llama Guard 3 1B (float16):      ~2GB
+#   - Headroom:                         ~15GB
+#
+# Reference:
+#   https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-sharing.html
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-time-slicing
+  namespace: nvidia-gpu-operator
+data:
+  any: |-
+    version: v1
+    sharing:
+      timeSlicing:
+        renameByDefault: false
+        failRequestsGreaterThanOne: false
+        resources:
+          - name: nvidia.com/gpu
+            replicas: 4
