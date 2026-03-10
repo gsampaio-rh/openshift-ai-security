@@ -1,0 +1,43 @@
+# Llama Stack run.yaml — safety-only config using TrustyAI FMS provider.
+#
+# Safety providers:
+#   - remote::trustyai_fms → connects to PRD-01's FMS Guardrails Orchestrator
+#     which exposes: HAP (≈ Llama Guard), prompt injection (≈ Prompt Guard), regex (PII)
+#
+# Shields are registered dynamically after startup via the /v1/shields API.
+# Inference/agents can be added later once safety is confirmed working.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llama-stack-config
+  namespace: ai-agents
+  labels:
+    app.kubernetes.io/part-of: llama-stack-agent
+data:
+  run.yaml: |
+    version: '2'
+    image_name: llama-stack-agent
+    apis:
+      - safety
+      - shields
+    providers:
+      safety:
+        - provider_id: trustyai_fms
+          provider_type: remote::trustyai_fms
+          config:
+            orchestrator_url: __ORCHESTRATOR_URL__
+            shields: {}
+    shields: []
+    server:
+      port: 8321
+      tls_certfile: null
+      tls_keyfile: null
+    external_providers_dir: /app/providers.d
+  trustyai_fms.yaml: |
+    adapter:
+      adapter_type: trustyai_fms
+      pip_packages: ["llama_stack_provider_trustyai_fms"]
+      config_class: llama_stack_provider_trustyai_fms.config.FMSSafetyProviderConfig
+      module: llama_stack_provider_trustyai_fms
+    api_dependencies: ["safety"]
+    optional_api_dependencies: ["shields"]

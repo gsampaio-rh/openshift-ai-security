@@ -67,7 +67,6 @@ def run_test(tc: dict) -> dict:
                 f"got {'VIOLATION' if violated else 'PASS'}"
             )
 
-        # Check for errors in individual results
         for sr in shield_results:
             if sr.get("status") == "error":
                 passed = False
@@ -196,7 +195,6 @@ def main():
     parser.add_argument("--endpoint", type=str, help="Llama Stack endpoint URL (overrides .env)")
     args = parser.parse_args()
 
-    # Configure helpers
     if args.endpoint:
         helpers.configure(args.endpoint)
     else:
@@ -231,7 +229,6 @@ def main():
     print(f"\nRunning {len(test_cases)} test cases against Llama Stack shields...")
     print(f"Endpoint: {helpers.LLAMA_STACK_ENDPOINT}")
 
-    # Verify shields are registered
     try:
         shields = helpers.list_shields()
         shield_ids = [s.get("identifier", s.get("shield_id", "")) for s in shields]

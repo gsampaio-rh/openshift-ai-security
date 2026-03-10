@@ -1,0 +1,26 @@
+# Vault policy for AI agent — read-only access to the agent secret path.
+# This file is applied by 01-deploy-vault.sh via the Vault CLI/API.
+# It is kept here for reference and GitOps traceability.
+#
+# vault policy write ai-agent-readonly /dev/stdin <<'POLICY'
+# path "secret/data/ai-agent-readonly" {
+#   capabilities = ["read"]
+# }
+# path "secret/metadata/ai-agent-readonly" {
+#   capabilities = ["read", "list"]
+# }
+# POLICY
+#
+# vault auth enable kubernetes
+# vault write auth/kubernetes/config \
+#   kubernetes_host="https://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT"
+# vault write auth/kubernetes/role/ai-agent \
+#   bound_service_account_names=rag-agent-sa \
+#   bound_service_account_namespaces=ai-agents \
+#   policies=ai-agent-readonly \
+#   ttl=1h
+#
+# vault kv put secret/ai-agent-readonly \
+#   aws_access_key_id=AKIAEXAMPLEKEY \
+#   aws_secret_access_key=wJalrXUtnFEMIexampleKEY \
+#   expires_at="$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)"

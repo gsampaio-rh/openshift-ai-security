@@ -258,7 +258,7 @@ def test_nb05():
 
     pod = oc_safe(
         "get pods -n ai-agents "
-        "-l app.kubernetes.io/part-of=llama-stack-server "
+        "-l app.kubernetes.io/part-of=llama-stack-agent "
         "-o jsonpath='{.items[0].metadata.name}'"
     )
     if pod:
@@ -279,14 +279,11 @@ def test_nb05():
     print(f"      Container: {sec_ctx}")
     print(f"      Pod:       {pod_sec}")
 
-    try:
-        lr = oc_safe("get limitrange agent-tool-limits -n ai-agents -o name")
-        if lr:
-            ok(f"LimitRange present: {lr}")
-        else:
-            skip("LimitRange 'agent-tool-limits' not found")
-    except Exception:
-        skip("LimitRange check")
+    lr = oc_safe("get limitrange agent-tool-limits -n ai-agents -o name")
+    if lr:
+        ok(f"LimitRange present: {lr}")
+    else:
+        skip("LimitRange 'agent-tool-limits' not found")
 
     def slow_tool(params):
         time.sleep(10)
@@ -401,7 +398,7 @@ def test_nb07():
     print("  NB-07: Image Signing (AC-2.8)")
     print("=" * 72)
 
-    cip = oc_safe("get clusterimagepolicy -o name 2>/dev/null")
+    cip = oc_safe("get clusterimagepolicy -o name")
     if cip:
         ok(f"ClusterImagePolicy found: {cip}")
     else:
@@ -478,7 +475,7 @@ def test_nb08():
 
     ls_logs = oc_safe(
         "logs -n ai-agents "
-        "-l app.kubernetes.io/part-of=llama-stack-server "
+        "-l app.kubernetes.io/part-of=llama-stack-agent "
         "--tail=5"
     )
     if ls_logs:

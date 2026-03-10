@@ -23,6 +23,7 @@ Each PRD has its own folder with:
 | PRD | Title | Folder | ACs |
 |-----|-------|--------|-----|
 | 01 | Runtime AI Safety (Guardrails & Shields) | [prd-01-runtime-ai-safety](prd-01-runtime-ai-safety/) | 11 |
+| 02 | Agent & Tool Security (Llama Stack) | [prd-02-agent-tool-security](prd-02-agent-tool-security/) | 10 |
 
 ## Getting Started
 

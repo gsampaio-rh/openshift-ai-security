@@ -1,0 +1,92 @@
+# Llama Stack Deployment — agent runtime with TrustyAI FMS safety provider.
+# Pre-built image includes llama-stack-provider-trustyai-fms and provider config.
+# Built via: tutorials/prd-02-agent-tool-security/scripts/build/Dockerfile
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-stack-agent
+  namespace: ai-agents
+  labels:
+    app: llama-stack-agent
+    app.kubernetes.io/part-of: llama-stack-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llama-stack-agent
+  template:
+    metadata:
+      labels:
+        app: llama-stack-agent
+        app.kubernetes.io/part-of: llama-stack-agent
+    spec:
+      serviceAccountName: rag-agent-sa
+      containers:
+        - name: llama-stack
+          image: __LLAMA_STACK_IMAGE__
+          command:
+            - python
+            - -m
+            - llama_stack.distribution.server.server
+            - --config
+            - /config/run.yaml
+            - --port
+            - "8321"
+          ports:
+            - containerPort: 8321
+              name: http
+              protocol: TCP
+          env:
+            - name: FMS_ORCHESTRATOR_URL
+              value: "__ORCHESTRATOR_URL__"
+            - name: INFERENCE_MODEL
+              value: "__MODEL_NAME__"
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: data
+              mountPath: /tmp/llama-stack
+          resources:
+            requests:
+              cpu: 200m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: 8321
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /v1/health
+              port: 8321
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 5
+      volumes:
+        - name: config
+          configMap:
+            name: llama-stack-config
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-stack-agent
+  namespace: ai-agents
+  labels:
+    app: llama-stack-agent
+    app.kubernetes.io/part-of: llama-stack-agent
+spec:
+  selector:
+    app: llama-stack-agent
+  ports:
+    - port: 8321
+      targetPort: 8321
+      name: http
+      protocol: TCP
